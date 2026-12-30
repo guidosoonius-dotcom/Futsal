@@ -1,6 +1,7 @@
 import {
-  AREA_R, BALL_R, BOUNCE, CHARGE_TIME, DT, GOAL_H, GOAL_HALF, GRAVITY, HALF_L, HALF_TIME, HALF_W,
-  HOLD_TIME, LUNGE_SPEED, LUNGE_TIME, RESTART_DISTANCE, RESTART_LIMIT, ROLL,
+  ACCEL, ACCEL_BALL, AREA_R, BALL_R, BOUNCE, CHARGE_TIME, DT, FOOT, GOAL_H, GOAL_HALF, GRAVITY,
+  HALF_L, HALF_TIME, HALF_W, HOLD_TIME, JOG, KICK_REACH, LOSE, LUNGE_SPEED, LUNGE_TIME,
+  RESTART_DISTANCE, RESTART_LIMIT, ROLL,
 } from './constants.ts';
 import type {
   Ball, Control, MatchEvent, Phase, Player, RestartKind, Side, TeamDef, TeamStats,
@@ -59,13 +60,25 @@ export class Match {
   private buffer: Buffer | null = null;
   private lastPass: { from: number; to: number; time: number } | null = null;
   private switchCd = 0;
+  /** Teamgenoot die nu de pass krijgt; blijft staan zolang de duim ongeveer dezelfde kant op wijst. */
+  aimTarget = -1;
+  /** Is de passlijn naar die teamgenoot dicht? */
+  aimRisk = false;
+  /** Ontvanger die bij het indrukken van de passknop is vastgelegd. */
+  private lockTarget = -1;
+  /** Richting van de duim tijdens de pass; tot die verandert loopt de ontvanger zelf naar de bal. */
+  private stickAtPass: number | null = null;
   /** Wie de eerste helft aftrapt; de ander doet dat na rust. */
   private readonly firstKickoff: Side;
 
-  constructor(home: TeamDef, away: TeamDef, seed = 1, human = true) {
+  /** Hoeveel de tegenstander zich tegen een mens inhoudt: 0 is op volle sterkte. */
+  readonly ease: number;
+
+  constructor(home: TeamDef, away: TeamDef, seed = 1, human = true, ease = 0.8) {
     this.rng = new Rng(seed);
     this.teams = [home, away];
     this.human = human;
+    this.ease = human ? ease : 0;
     const empty = (): TeamStats => ({
       shots: 0, onTarget: 0, saves: 0, passes: 0, passesOk: 0, tackles: 0, possession: 0,
     });
@@ -87,7 +100,7 @@ export class Match {
     }
     this.ball = {
       x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, px: 0, py: BALL_R, pz: 0, owner: -1, held: false,
-      kind: 'loose', target: -1, lastTouch: -1, shooter: -1, passer: -1, tried: 0, age: 0,
+      kind: 'loose', target: -1, lastTouch: -1, shooter: -1, passer: -1, tried: 0, age: 0, touchT: 0, spell: 0,
     };
     this.kickoffSide = this.rng.chance(0.5) ? 0 : 1;
     this.firstKickoff = this.kickoffSide;
@@ -96,7 +109,7 @@ export class Match {
 
   // --- Vragen over de stand van zaken -------------------------------------------------
 
-  /** Positie langs de aanvalsrichting van een team: -16 eigen doel, 16 dat van de ander. */
+  /** Positie langs de aanvalsrichting van een team: -20 eigen doel, 20 dat van de ander. */
   u(side: Side, x: number): number {
     return x * this.dir[side];
   }
@@ -119,10 +132,15 @@ export class Match {
     return b.lastTouch >= 0 && b.kind === 'shot' && this.players[b.lastTouch].side === side;
   }
 
+  /** Zoals `ease`, maar alleen voor de ploeg van de computer. */
+  slack(side: Side): number {
+    return side === 1 ? this.ease : 0;
+  }
+
   topSpeed(p: Player): number {
-    let v = 5.6 + 0.2 * p.stats.speed;
+    let v = (5.1 + 0.2 * p.stats.speed) * (1 - 0.08 * this.slack(p.side));
     if (p.energy < 0.3) v *= lerp(0.78, 1, p.energy / 0.3);
-    if (this.ball.owner === p.id) v *= 0.9;
+    if (this.ball.owner === p.id) v *= 0.88;
     return v;
   }
 
@@ -170,12 +188,21 @@ export class Match {
     return { x, z, t: 2.4 };
   }
 
-  /** Aan wie de speler nu zou passen; voor de ring onder de ontvanger. */
-  previewTarget(input: Control): number {
+  /** Ligt de bal dicht genoeg bij de voet om te passen of te schieten? */
+  canKick(p: Player): boolean {
+    const b = this.ball;
+    return b.owner === p.id && (b.held || hyp(b.x - p.x, b.z - p.z) < KICK_REACH);
+  }
+
+  private updateAim(input: Control) {
     const o = this.owner();
-    if (!this.human || !o || o.side !== 0) return -1;
-    const t = this.pickTarget(o, ...this.aim(o, input));
-    return t ? t.id : -1;
+    if (!o || o.side !== 0) {
+      this.aimTarget = -1;
+      return;
+    }
+    const t = this.pickTarget(o, ...this.aim(o, input), this.aimTarget);
+    this.aimTarget = t ? t.id : -1;
+    this.aimRisk = !!t && this.laneClear(0, this.ball.x, this.ball.z, t.x, t.z) < 0.5;
   }
 
   // --- Acties ------------------------------------------------------------------------
@@ -185,7 +212,7 @@ export class Match {
     return m > 0.25 ? [input.x / m, input.z / m] : [Math.cos(p.face), Math.sin(p.face)];
   }
 
-  pickTarget(p: Player, ax: number, az: number): Player | null {
+  pickTarget(p: Player, ax: number, az: number, keep = -1): Player | null {
     const dir = Math.atan2(az, ax);
     let best: Player | null = null;
     let bs = Infinity;
@@ -203,6 +230,7 @@ export class Match {
       if (off > 0.61) s += 2;
       s -= clamp(this.laneClear(p.side, p.x, p.z, q.x, q.z), 0, 2) * 0.25;
       if (q.role === 0) s += 0.8;
+      if (q.id === keep) s -= 0.35;
       if (s < bs) {
         bs = s;
         best = q;
@@ -243,7 +271,7 @@ export class Match {
     let tx = q.x + q.vx * 0.35;
     let tz = q.z + q.vz * 0.35;
     if (deep) {
-      tx = clamp(tx + goalDir * 3.5, -HALF_L + 1.5, HALF_L - 1.5);
+      tx = clamp(tx + goalDir * 4, -HALF_L + 1.5, HALF_L - 1.5);
       tz *= 0.92;
     }
     tz = clamp(tz, -HALF_W + 0.5, HALF_W - 0.5);
@@ -259,7 +287,8 @@ export class Match {
     const d = hyp(tx - b.x, tz - b.z);
     const v = Math.min(Math.sqrt(arrive * arrive + 2 * ROLL * d), 19);
     const skill = p.keeper ? p.keeper.throwing : p.stats.technique;
-    const err = this.rng.gauss((((8 - 0.7 * skill) / 2) * Math.PI) / 180);
+    const help = this.human && p.side === 0 ? 0.5 : 1 + 0.4 * this.slack(p.side);
+    const err = this.rng.gauss((((8 - 0.7 * skill) / 2) * help * Math.PI) / 180);
     const a = Math.atan2(tz - b.z, tx - b.x) + err;
     this.stats[p.side].passes++;
     this.lastPass = { from: p.id, to: q.id, time: this.time };
@@ -281,9 +310,9 @@ export class Match {
     const d = hyp(gx - b.x, aimZ - b.z);
     const speed = (14 + p.stats.shot) * lerp(0.62, 1, power);
     const press = this.nearest(p.x, p.z, p.side === 0 ? 1 : 0);
-    const pressed = press && hyp(press.x - p.x, press.z - p.z) < 1.3 ? 1.35 : 1;
+    const pressed = press && hyp(press.x - p.x, press.z - p.z) < 1.3 ? 1.3 : 1;
     const moving = 1 + 0.25 * (hyp(p.vx, p.vz) / 7);
-    const sigma = ((9 - 0.7 * p.stats.shot) / 2.2) * (Math.PI / 180) * moving * pressed;
+    const sigma = ((9 - 0.7 * p.stats.shot) / 2.2) * (Math.PI / 180) * moving * pressed * (this.human && p.side === 0 ? 0.85 : 1 + 0.35 * this.slack(p.side));
     const a = Math.atan2(aimZ - b.z, gx - b.x) + this.rng.gauss(sigma);
     const t = d / speed;
     const h = 0.15 + power * power * 1.35 + this.rng.gauss(0.16 * moving * pressed);
@@ -315,7 +344,10 @@ export class Match {
     if (b.kind === 'pass' && b.passer >= 0 && this.players[b.passer].side === p.side) {
       this.stats[p.side].passesOk++;
     }
-    if (prev >= 0 && this.players[prev].side !== p.side) this.lastPass = null;
+    if (prev >= 0 && this.players[prev].side !== p.side) {
+      this.lastPass = null;
+      b.spell = 0;
+    }
     p.from = b.passer;
     b.owner = p.id;
     b.held = held;
@@ -324,8 +356,15 @@ export class Match {
     b.lastTouch = p.id;
     b.shooter = -1;
     b.passer = -1;
-    b.vx = b.vz = b.vy = 0;
-    p.think = Math.max(p.think, this.reaction(p.side) + this.rng.range(0.1, 0.45));
+    // Aanname: de bal valt dood bij de voet, maar blijft een losse bal.
+    b.vx = p.vx * 0.7;
+    b.vz = p.vz * 0.7;
+    b.vy = 0;
+    b.touchT = 0.1;
+    p.think = Math.max(p.think, this.reaction(p.side) + this.rng.range(0.3, 0.9));
+    // Eerst vooruit kijken, niet teruglopen naar de oude plek.
+    p.tx = p.x + this.dir[p.side] * 4;
+    p.tz = p.z * 0.75;
     // Even rust bij de aanname, zodat je niet meteen getackeld wordt.
     p.noTouch = 0.35;
     if (this.human && p.side === 0) this.setControlled(p.id);
@@ -334,7 +373,7 @@ export class Match {
   /** Denktijd van de computer; teamgenoten van de speler zijn altijd bij de les. */
   reaction(side: Side): number {
     if (this.human && side === 0) return 0.2;
-    return clamp(lerp(0.45, 0.2, (this.teams[side].rating - 4.5) / 3.5), 0.15, 0.55);
+    return clamp(lerp(0.45, 0.2, (this.teams[side].rating - 4.5) / 3.5), 0.15, 0.55) + 0.25 * this.slack(side);
   }
 
   private setControlled(id: number) {
@@ -347,13 +386,13 @@ export class Match {
   // --- Spelhervattingen ---------------------------------------------------------------
 
   private setupKickoff() {
-    const spots = [[-14.6, 0], [-9, 0], [-5, -5.5], [-5, 5.5], [-3.6, 0]];
+    const spots = [[-18.4, 0], [-11, 0], [-6.5, -6], [-6.5, 6], [-5, 0]];
     for (const p of this.players) {
       const d = this.dir[p.side];
       const kicking = p.side === this.kickoffSide;
       let [u, v] = spots[p.role];
-      if (kicking && p.role === 4) u = -0.45;
-      if (kicking && (p.role === 2 || p.role === 3)) u = -1.5;
+      if (kicking && p.role === 4) u = -0.5;
+      if (kicking && (p.role === 2 || p.role === 3)) u = -2;
       p.x = p.px = u * d;
       p.z = p.pz = v;
       p.vx = p.vz = 0;
@@ -368,9 +407,11 @@ export class Match {
     Object.assign(b, {
       x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, px: 0, py: BALL_R, pz: 0,
       owner: taker.id, held: false, kind: 'loose', target: -1, lastTouch: taker.id,
-      shooter: -1, passer: -1, tried: 0, age: 0,
+      shooter: -1, passer: -1, tried: 0, age: 0, touchT: 0, spell: 0,
     });
     this.lastPass = null;
+    this.aimTarget = this.lockTarget = -1;
+    this.stickAtPass = null;
     this.restart = null;
     this.buffer = null;
     this.charge = -1;
@@ -384,6 +425,7 @@ export class Match {
     this.restart = { kind, side, x, z, taker: -1, ready: false, t: 0 };
     this.phase = 'out';
     this.phaseT = 0;
+    this.ball.owner = -1;
     this.ball.target = -1;
     this.charge = -1;
     this.buffer = null;
@@ -419,7 +461,7 @@ export class Match {
       const dx = sx - p.x;
       const dz = sz - p.z;
       const d = hyp(dx, dz);
-      const v = Math.max(9, d / Math.max(0.1, 0.9 - this.phaseT));
+      const v = Math.max(7, d / Math.max(0.1, 1.3 - this.phaseT));
       const s = Math.min(1, (v * DT) / (d || 1));
       p.x += dx * s;
       p.z += dz * s;
@@ -429,7 +471,7 @@ export class Match {
         r.ready = true;
         this.ball.owner = p.id;
         this.ball.held = true;
-        p.think = this.rng.range(0.35, 0.8);
+        p.think = this.rng.range(0.5, 1.1);
         p.face = Math.atan2(-r.z, this.dir[p.side] * 3);
       }
       return;
@@ -547,6 +589,7 @@ export class Match {
     const e = this.readButtons(input, true);
     const p = this.players[this.controlled];
     const b = this.ball;
+    this.updateAim(input);
     const owns = b.owner === p.id;
     const attack = this.attacking(0);
     const mag = Math.min(1, hyp(input.x, input.z));
@@ -555,6 +598,8 @@ export class Match {
     if (e.aDown) {
       this.aFired = false;
       this.aMode = attack ? 'pass' : 'switch';
+      // De ontvanger ligt vast op het moment dat je drukt, niet pas bij het loslaten.
+      this.lockTarget = owns ? this.aimTarget : -1;
       if (this.aMode === 'switch') this.switchPlayer();
     }
     if (e.bDown) this.bMode = attack ? 'shoot' : 'press';
@@ -570,18 +615,22 @@ export class Match {
     if (!mine && p.stun <= 0 && p.lunge <= 0) {
       let wx = input.x;
       let wz = input.z;
-      let sprint = mag > 0.85;
+      let sprint = !!input.s && mag > 0.5;
       if (!owns && b.owner < 0 && b.target === p.id && this.phase === 'play') {
-        // Hulp bij het aannemen: de ontvanger loopt grotendeels zelf naar de bal.
+        // Hulp bij het aannemen: de ontvanger loopt zelf naar de bal, tot je duim echt iets anders wil.
+        const now = mag > 0.25 ? Math.atan2(input.z, input.x) : null;
+        if (this.stickAtPass !== null && (now === null || Math.abs(angleDiff(this.stickAtPass, now)) > 0.7)) {
+          this.stickAtPass = null;
+        }
         const i = this.intercept(p);
         const dx = i.x - p.x;
         const dz = i.z - p.z;
         const d = hyp(dx, dz);
         const pull = d > 0.25 ? 1 : d * 4;
-        const k = mag > 0.25 ? 0.68 : 1;
+        const k = mag > 0.25 && this.stickAtPass === null ? 0.7 : 1;
         wx = lerp(input.x, (dx / (d || 1)) * pull, k);
         wz = lerp(input.z, (dz / (d || 1)) * pull, k);
-        sprint = d > 1.2;
+        sprint = d > 1.5;
       } else if (this.bMode === 'press' && this.bHeld > 0.16) {
         // Druk zetten: blijf vanzelf tussen de bal en het eigen doel.
         const gx = -this.goalX(0);
@@ -599,8 +648,9 @@ export class Match {
       p.wz = l > 1 ? wz / l : wz;
       p.sprint = sprint;
       if (this.charge >= 0 && owns) {
-        p.wx *= 0.75;
-        p.wz *= 0.75;
+        p.wx *= 0.8;
+        p.wz *= 0.8;
+        p.sprint = false;
       }
     } else if (mine && this.restart?.ready && mag > 0.25) {
       p.face = Math.atan2(input.z, input.x);
@@ -612,8 +662,8 @@ export class Match {
       const fire = e.aUp || this.aHeld > 0.45;
       if (fire) {
         this.aFired = true;
-        if (owns) this.passDir(p, ...this.aim(p, input), deep || this.aHeld > 0.45);
-        else this.buffer = { kind: deep ? 'deep' : 'pass', power: 0, t: 0.7 };
+        if (this.canKick(p)) this.userPass(p, input, deep || this.aHeld > 0.45);
+        else this.buffer = { kind: deep || this.aHeld > 0.45 ? 'deep' : 'pass', power: 0, t: 0.8 };
       }
     }
     if (e.aUp) this.aMode = 'none';
@@ -625,8 +675,8 @@ export class Match {
         const power = clamp(e.bWas / CHARGE_TIME, 0, 1);
         this.charge = -1;
         this.bMode = 'none';
-        if (owns) this.userShot(p, input, power);
-        else this.buffer = { kind: 'shot', power, t: 0.7 };
+        if (this.canKick(p)) this.userShot(p, input, power);
+        else this.buffer = { kind: 'shot', power, t: 0.8 };
       }
     } else if (this.bMode === 'press') {
       const o = this.owner();
@@ -648,13 +698,21 @@ export class Match {
     if (this.buffer) {
       this.buffer.t -= DT;
       const q = this.players[this.controlled];
-      if (b.owner === q.id && q.side === 0) {
+      if (q.side === 0 && this.canKick(q)) {
         const f = this.buffer;
         this.buffer = null;
         if (f.kind === 'shot') this.userShot(q, input, f.power);
-        else this.passDir(q, ...this.aim(q, input), f.kind === 'deep');
+        else this.userPass(q, input, f.kind === 'deep');
       } else if (this.buffer.t <= 0 || !attack) this.buffer = null;
     }
+  }
+
+  private userPass(p: Player, input: Control, deep: boolean) {
+    const q = this.lockTarget >= 0 && this.lockTarget !== p.id ? this.players[this.lockTarget] : null;
+    this.lockTarget = -1;
+    this.stickAtPass = hyp(input.x, input.z) > 0.25 ? Math.atan2(input.z, input.x) : null;
+    if (q) this.passTo(p, q, deep);
+    else this.passDir(p, ...this.aim(p, input), deep);
   }
 
   private userShot(p: Player, input: Control, power: number) {
@@ -709,7 +767,7 @@ export class Match {
       }
       let tvx = 0;
       let tvz = 0;
-      let accel = b.owner === p.id ? 22 : 27;
+      let accel = b.owner === p.id ? ACCEL_BALL : ACCEL;
       if (p.lunge > 0) {
         p.lunge -= DT;
         tvx = p.lungeX * LUNGE_SPEED;
@@ -722,9 +780,25 @@ export class Match {
         accel = 70;
       } else if (p.stun <= 0) {
         const top = this.topSpeed(p);
-        const v = p.sprint ? top : top * 0.68;
+        const v = p.sprint ? top : top * JOG;
         tvx = p.wx * v;
         tvz = p.wz * v;
+        if (b.owner === p.id && !b.held) {
+          // Hoe verder de bal ligt, hoe meer de dribbelaar eerst naar zijn bal loopt.
+          const dx = b.x - p.x;
+          const dz = b.z - p.z;
+          const d = hyp(dx, dz) || 1;
+          // Buiten bereik van de voet gaat de bal altijd voor, anders blijven speler en bal
+          // elkaar in evenwicht houden als de bal achter hem ligt.
+          const w = clamp((d - 0.5) / 0.3, 0, 0.92);
+          // Loopt de bal weg, dan zet hij even aan; zonder bal aan de voet kan hij harder.
+          const chase = Math.min(
+            top * (d > 0.9 ? 1.12 : 1),
+            Math.max(hyp(tvx, tvz), hyp(b.vx, b.vz) + 1.2 + Math.max(0, d - 0.6) * 4),
+          );
+          tvx = lerp(tvx, (dx / d) * chase, w);
+          tvz = lerp(tvz, (dz / d) * chase, w);
+        }
       }
       const dvx = tvx - p.vx;
       const dvz = tvz - p.vz;
@@ -737,7 +811,7 @@ export class Match {
 
       const running = p.sprint && hyp(p.vx, p.vz) > 3;
       const drain = 1 / (6 + 0.9 * p.stats.stamina);
-      p.energy = clamp(p.energy + (running ? -drain : 0.09) * DT, 0, 1);
+      p.energy = clamp(p.energy + (running ? -drain : 0.07) * DT, 0, 1);
 
       if (hyp(p.vx, p.vz) > 0.6 && p.dive <= 0) {
         const want = Math.atan2(p.vz, p.vx);
@@ -786,53 +860,168 @@ export class Match {
     }
   }
 
+  /** Sliding of uitval: kans op balverovering hangt af van beide spelers en de hoek. */
   private resolveLunge(p: Player) {
     const b = this.ball;
     const o = this.owner();
     if (this.phase !== 'play' || !o || o.side === p.side || b.held || o.noTouch > 0) return;
-    if (hyp(b.x - p.x, b.z - p.z) > 0.75) return;
+    if (hyp(b.x - p.x, b.z - p.z) > 0.8) return;
     p.lunge = 0;
-    let chance = 0.5 + 0.06 * (p.stats.defending - o.stats.technique);
+    let chance = 0.42 + 0.05 * (p.stats.defending - o.stats.technique);
+    // Ligt de bal los van de voet, dan is dit het goede moment.
+    if (hyp(b.x - o.x, b.z - o.z) > 0.75) chance += 0.2;
     // Van achteren is het lastiger.
     const from = Math.abs(angleDiff(o.face, Math.atan2(p.z - o.z, p.x - o.x)));
-    if (from > 2) chance *= 0.65;
-    const won = this.rng.chance(clamp(chance, 0.15, 0.85));
+    if (from > 2) chance *= 0.6;
+    chance *= 1 - 0.3 * this.slack(p.side);
+    const won = this.rng.chance(clamp(chance, 0.15, 0.88));
     this.events.push({ type: 'tackle', player: p.id, won });
-    if (won) {
-      this.stats[p.side].tackles++;
-      o.stun = 0.4;
-      o.noTouch = 0.5;
+    if (won) this.steal(p, o, 0.7);
+    else p.stun = this.human && p.side === 0 ? 0.4 : 0.6;
+  }
+
+  /** Bal afgepakt: soms schoon, soms alleen weggetikt. */
+  private steal(p: Player, o: Player, clean: number) {
+    const b = this.ball;
+    this.stats[p.side].tackles++;
+    o.noTouch = 0.45;
+    o.stun = Math.max(o.stun, 0.22);
+    // Wie de bal kwijt is, kan hem niet meteen terugpakken.
+    o.tackleCd = Math.max(o.tackleCd, 1.4);
+    if (this.rng.chance(clean)) {
       this.takeBall(p);
-      p.noTouch = 0.45;
-    } else {
-      p.stun = this.human && p.side === 0 ? 0.35 : 0.5;
+      p.noTouch = 0.8;
+      return;
     }
+    const a = Math.atan2(b.z - o.z, b.x - o.x) + this.rng.range(-0.9, 0.9);
+    b.owner = -1;
+    b.kind = 'loose';
+    b.target = -1;
+    b.vx = Math.cos(a) * 4.5;
+    b.vz = Math.sin(a) * 4.5;
+    b.lastTouch = p.id;
+    b.tried = 0;
+    b.age = 0;
+    p.noTouch = 0.12;
   }
 
   private moveBall() {
     const b = this.ball;
     const o = this.owner();
-    if (o) {
-      const reach = b.held ? 0.32 : 0.6;
-      const tx = o.x + Math.cos(o.face) * reach;
-      const tz = o.z + Math.sin(o.face) * reach;
-      if (b.held && this.phase === 'restart' && this.restart!.kind !== 'doelworp') {
-        b.x = this.restart!.x;
-        b.z = this.restart!.z;
-        b.y = BALL_R;
-      } else {
-        b.x = lerp(b.x, tx, 0.45);
-        b.z = lerp(b.z, tz, 0.45);
-        b.y = lerp(b.y, b.held ? 0.95 : BALL_R, 0.4);
-      }
-      b.vx = b.vy = b.vz = 0;
-      if (this.phase === 'play' && !b.held && Math.abs(b.x) > HALF_L + BALL_R && Math.abs(b.z) < GOAL_HALF) {
-        this.goal(b.x > 0);
-      }
+    if (!o) {
+      if (this.phase !== 'restart') this.stepLooseBall(this.phase === 'play');
       return;
     }
-    if (this.phase === 'restart') return;
-    this.stepLooseBall(this.phase === 'play');
+    if (!b.held && this.phase === 'play') {
+      this.dribble(o);
+      return;
+    }
+    if (this.phase === 'restart' && this.restart!.kind !== 'doelworp') {
+      b.x = this.restart!.x;
+      b.z = this.restart!.z;
+      b.y = BALL_R;
+    } else {
+      const reach = b.held ? 0.32 : 0.45;
+      b.x = lerp(b.x, o.x + Math.cos(o.face) * reach, 0.45);
+      b.z = lerp(b.z, o.z + Math.sin(o.face) * reach, 0.45);
+      b.y = lerp(b.y, b.held ? 0.95 : BALL_R, 0.4);
+    }
+    b.vx = b.vy = b.vz = 0;
+  }
+
+  /**
+   * De bal rolt vrij en wordt om de paar passen aangetikt. Rustig lopen geeft korte
+   * tikjes, sprinten lange: dan is hij verder weg en makkelijker af te pakken.
+   */
+  private dribble(o: Player) {
+    const b = this.ball;
+    b.age += DT;
+    b.spell += DT;
+    b.touchT -= DT;
+    b.x += b.vx * DT;
+    b.z += b.vz * DT;
+    b.y = Math.max(BALL_R, b.y - 4 * DT);
+    const v = hyp(b.vx, b.vz);
+    if (v > 0) {
+      const k = Math.max(0, v - ROLL * DT) / v;
+      b.vx *= k;
+      b.vz *= k;
+    }
+    const d = hyp(b.x - o.x, b.z - o.z);
+    if (d > LOSE) {
+      b.owner = -1;
+      b.kind = 'loose';
+      b.tried = 0;
+      b.age = 0;
+      return;
+    }
+    const want = hyp(o.wx, o.wz);
+    if (d < FOOT && b.y < 0.6 && o.stun <= 0) {
+      if (want < 0.15) {
+        // Voet op de bal.
+        const tx = o.x + Math.cos(o.face) * 0.42;
+        const tz = o.z + Math.sin(o.face) * 0.42;
+        const k = 7;
+        b.vx = o.vx + clamp((tx - b.x) * k, -3, 3);
+        b.vz = o.vz + clamp((tz - b.z) * k, -3, 3);
+      } else {
+        const dir = Math.atan2(o.wz, o.wx);
+        const turn = v > 0.5 ? Math.abs(angleDiff(Math.atan2(b.vz, b.vx), dir)) : 0;
+        // Bij een scherpe draai mag de voet er meteen weer bij.
+        if (b.touchT <= 0 || (turn > 0.6 && b.touchT < 0.22)) this.dribbleTouch(o, dir, want);
+      }
+    }
+    this.contest(o);
+    if (b.owner === o.id || b.owner < 0) this.checkOut();
+  }
+
+  private dribbleTouch(o: Player, dir: number, want: number) {
+    const b = this.ball;
+    const skill = (o.stats.technique - 1) / 9;
+    const t = o.sprint ? 0.42 : 0.3;
+    const lead = (o.sprint ? lerp(1.15, 0.62, skill) : lerp(0.52, 0.3, skill)) * Math.min(1, want + 0.2);
+    const top = this.topSpeed(o) * (o.sprint ? 1 : JOG) * want;
+    // Waar is de speler bij de volgende tik? Daar iets voorbij moet de bal liggen.
+    const gx = Math.cos(dir) * top - o.vx;
+    const gz = Math.sin(dir) * top - o.vz;
+    const gap = hyp(gx, gz) || 1;
+    const ramp = Math.min(t, gap / ACCEL_BALL);
+    const gain = (ACCEL_BALL * ramp * ramp) / 2 + gap * (t - ramp);
+    const sx = o.vx + ((gx / gap) * gain) / t;
+    const sz = o.vz + ((gz / gap) * gain) / t;
+    const a = dir + this.rng.gauss((lerp(7, 2, skill) * Math.PI) / 180) * (o.sprint ? 1 : 0.6);
+    let x = o.x + sx * t + Math.cos(a) * lead;
+    let z = o.z + sz * t + Math.sin(a) * lead;
+    // Hulp: de bal niet over de zijlijn tikken, en alleen tussen de palen over de doellijn.
+    z = clamp(z, -HALF_W + 0.25, HALF_W - 0.25);
+    if (Math.abs(b.z) > GOAL_HALF - 0.2) x = clamp(x, -HALF_L + 0.3, HALF_L - 0.3);
+    const comp = 1 + (ROLL * t) / 2 / Math.max(2, hyp(x - b.x, z - b.z) / t);
+    b.vx = ((x - b.x) / t) * comp;
+    b.vz = ((z - b.z) / t) * comp;
+    b.touchT = t;
+    b.lastTouch = o.id;
+    o.kickAnim = Math.max(o.kickAnim, o.sprint ? 0.13 : 0.08);
+    this.events.push({ type: 'touch' });
+  }
+
+  /** Een verdediger die eerder bij de bal is dan de dribbelaar, pakt hem af. */
+  private contest(o: Player) {
+    const b = this.ball;
+    if (o.noTouch > 0) return;
+    const own = hyp(b.x - o.x, b.z - o.z);
+    for (const p of this.players) {
+      if (p.side === o.side || p.role === 0 || p.stun > 0 || p.noTouch > 0 || p.lunge > 0 || p.tackleCd > 0) continue;
+      const d = hyp(b.x - p.x, b.z - p.z);
+      const edge = (p.stats.defending - o.stats.technique) * 0.02;
+      // Zit het lichaam van de dribbelaar ertussen, dan is de bal afgeschermd.
+      if (d > 0.45 || d > own - 0.2 + edge) continue;
+      if (this.rng.chance(clamp(0.5 + edge * 3, 0.25, 0.8) * (1 - 0.4 * this.slack(p.side)))) {
+        this.events.push({ type: 'tackle', player: p.id, won: true });
+        this.steal(p, o, 0.65);
+        return;
+      }
+      p.tackleCd = 1;
+    }
   }
 
   private stepLooseBall(live: boolean) {
@@ -925,7 +1114,7 @@ export class Match {
       if (last === defending) {
         const att: Side = defending === 0 ? 1 : 0;
         this.ballOut('hoekschop', att, sx * (HALF_L - 0.15), (b.z >= 0 ? 1 : -1) * (HALF_W - 0.15));
-      } else this.ballOut('doelworp', defending, sx * (HALF_L - 1.6), 0);
+      } else this.ballOut('doelworp', defending, sx * (HALF_L - 2), 0);
       return;
     }
     if (Math.abs(b.z) > HALF_W + BALL_R) {

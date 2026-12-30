@@ -11,6 +11,10 @@ interface Delen {
 }
 
 const STRAAL = 50;
+/** Voorbij de rand van de ring sprint je; de ring loopt pas nog verder naar buiten mee. */
+const SPRINT_AAN = 66;
+const SPRINT_UIT = 56;
+const MEE = 80;
 
 /**
  * Joystick links, twee knoppen rechts, plus toetsenbord om op een computer te testen.
@@ -24,6 +28,7 @@ export class Invoer {
   private by = 0;
   private sx = 0;
   private sy = 0;
+  private sprint = false;
   private knopId: Record<Knop, number> = { a: -1, b: -1 };
   /** Een heel korte tik mag tussen twee rekenstappen niet verloren gaan. */
   private tik: Record<Knop, boolean> = { a: false, b: false };
@@ -96,15 +101,17 @@ export class Invoer {
     let dx = x - this.bx;
     let dy = y - this.by;
     const l = Math.hypot(dx, dy);
-    if (l > STRAAL * 1.25) {
+    if (l > MEE) {
       // De basis loopt mee, zodat omkeren altijd meteen werkt.
-      const k = (l - STRAAL * 1.25) / l;
+      const k = (l - MEE) / l;
       this.bx += dx * k;
       this.by += dy * k;
       dx = x - this.bx;
       dy = y - this.by;
     }
-    const n = Math.max(STRAAL, Math.hypot(dx, dy));
+    const ver = Math.hypot(dx, dy);
+    this.sprint = ver > (this.sprint ? SPRINT_UIT : SPRINT_AAN);
+    const n = Math.max(STRAAL, ver);
     this.sx = dx / n;
     this.sy = dy / n;
     this.teken();
@@ -115,7 +122,8 @@ export class Invoer {
     if (id === this.stickId) {
       this.stickId = -1;
       this.sx = this.sy = 0;
-      this.el.basis.classList.remove('vast');
+      this.sprint = false;
+      this.el.basis.classList.remove('vast', 'sprint');
       this.el.basis.style.transform = '';
       this.el.pook.style.transform = '';
     }
@@ -130,7 +138,9 @@ export class Invoer {
   private teken() {
     const b = this.el.basis;
     b.style.transform = `translate(${this.bx - b.offsetLeft - b.offsetWidth / 2}px, ${this.by - b.offsetTop - b.offsetHeight / 2}px)`;
-    this.el.pook.style.transform = `translate(${this.sx * STRAAL}px, ${this.sy * STRAAL}px)`;
+    b.classList.toggle('sprint', this.sprint);
+    const r = this.sprint ? SPRINT_AAN : STRAAL;
+    this.el.pook.style.transform = `translate(${this.sx * r}px, ${this.sy * r}px)`;
   }
 
   /** Huidige stand zonder de tikken te verbruiken, voor het beeld. */
@@ -150,6 +160,7 @@ export class Invoer {
       z: l < 0.12 ? 0 : z,
       a: this.knopId.a >= 0 || t.has('KeyJ') || this.tik.a,
       b: this.knopId.b >= 0 || t.has('KeyK') || t.has('Space') || this.tik.b,
+      s: this.sprint || t.has('ShiftLeft') || t.has('ShiftRight'),
     };
   }
 

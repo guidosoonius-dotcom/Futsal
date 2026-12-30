@@ -127,7 +127,106 @@ describe('wedstrijd', () => {
   });
 });
 
+describe('dribbelen', () => {
+  /** Afstand tussen bal en speler tijdens het lopen: gemiddeld, grootst, en hoe vaak hij wisselt. */
+  function dribble(m: Match, seconds: number, input: (t: number) => Control) {
+    const p = m.players[4];
+    const d: number[] = [];
+    let touches = 0;
+    for (let i = 0; i < seconds / DT; i++) {
+      m.step(input(i * DT));
+      touches += m.events.splice(0).filter((e) => e.type === 'touch').length;
+      if (m.ball.owner !== p.id) throw new Error(`Bal kwijt na ${(i * DT).toFixed(2)} s`);
+      d.push(Math.hypot(m.ball.x - p.x, m.ball.z - p.z));
+    }
+    return { mean: d.reduce((a, b) => a + b, 0) / d.length, max: Math.max(...d), touches, p };
+  }
+
+  it('tikt de bal steeds aan; bij sprinten ligt hij duidelijk verder weg', () => {
+    const slow = make();
+    alone(slow, -12, 0);
+    const jog = dribble(slow, 3, () => ({ x: 1, z: 0, a: false, b: false }));
+    const fast = make();
+    alone(fast, -12, 0);
+    const sprint = dribble(fast, 3, () => ({ x: 1, z: 0, a: false, b: false, s: true }));
+    expect(jog.touches).toBeGreaterThan(5);
+    expect(jog.mean).toBeLessThan(0.6);
+    expect(sprint.mean).toBeGreaterThan(jog.mean + 0.2);
+    expect(sprint.max).toBeLessThan(1.2);
+    expect(sprint.p.x).toBeGreaterThan(jog.p.x + 3);
+  });
+
+  it('houdt de bal zonder tegenstander bij scherpe bochten en omkeren', () => {
+    for (const s of [false, true]) {
+      const m = make();
+      alone(m, 0, 0);
+      const turns = [[1, 0], [0, -1], [-1, 0], [0, 1], [0, -1]];
+      const r = dribble(m, 6, (t) => {
+        const [x, z] = turns[Math.floor(t / 0.8) % 5];
+        return { x, z, a: false, b: false, s };
+      });
+      expect(r.max).toBeLessThan(1.8);
+    }
+  });
+
+  it('loopt niet vast als de bal achter de speler ligt', () => {
+    // Speler en bal hielden elkaar hier ooit in evenwicht, waardoor de speler bleef staan.
+    for (const back of [0.5, 0.65, 0.75, 0.9, 1.2]) {
+      const m = make();
+      const p = alone(m, -10, 0);
+      m.ball.x = m.ball.px = p.x - back;
+      const x = p.x;
+      dribble(m, 2, () => ({ x: 1, z: 0, a: false, b: false }));
+      expect(p.x - x, `bal ${back} m achter de speler`).toBeGreaterThan(2);
+    }
+  });
+
+  it('geeft een tegenstander die eerder bij de losse bal is een kans', () => {
+    let won = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = make(seed, true, 2);
+      const p = alone(m, 0, 0);
+      p.noTouch = 0;
+      m.ball.x = m.ball.px = p.x + 1.1;
+      const foe = m.players[7];
+      foe.stun = 0;
+      foe.x = foe.px = p.x + 1.4;
+      foe.z = foe.pz = 0;
+      run(m, 0.3, { x: 1, z: 0, a: false, b: false, s: true });
+      if (m.ball.owner !== p.id) won++;
+    }
+    expect(won).toBeGreaterThan(5);
+    expect(won).toBeLessThan(38);
+  });
+});
+
+describe('niveaus', () => {
+  it('maakt de computer op Rustig trager dan op Pittig, en Alphia niet', () => {
+    const [easy, hard] = [1.5, 0].map((e) => new Match(lineUp(DEFAULT_FOUR), buildOpponent(OPPONENTS[2]), 1, true, e));
+    expect(easy.topSpeed(easy.players[7])).toBeLessThan(hard.topSpeed(hard.players[7]));
+    expect(easy.reaction(1)).toBeGreaterThan(hard.reaction(1));
+    expect(easy.topSpeed(easy.players[2])).toBe(hard.topSpeed(hard.players[2]));
+  });
+});
+
 describe('besturing', () => {
+  it('houdt de ontvanger vast die bij het indrukken van Pass gekozen was', () => {
+    const m = make();
+    alone(m, 0, 0);
+    for (const [id, z] of [[2, -5], [3, 5]]) {
+      const q = m.players[id];
+      q.x = q.px = 3;
+      q.z = q.pz = z;
+      q.stun = 0;
+    }
+    run(m, 0.1, { x: 0.3, z: 0.9, a: false, b: false });
+    expect(m.aimTarget).toBe(3);
+    run(m, 0.03, { x: 0.3, z: 0.9, a: true, b: false });
+    // De duim schiet bij het loslaten de verkeerde kant op.
+    run(m, 0.1, { x: 0.3, z: -0.9, a: false, b: false });
+    expect(m.controlled).toBe(3);
+  });
+
   it('schiet met knop B in een leeg doel', () => {
     const m = make();
     alone(m, 9, 0);
@@ -173,7 +272,10 @@ describe('besturing', () => {
   it('wisselt met A naar een andere speler als de tegenstander de bal heeft', () => {
     const m = make();
     run(m, 0.8);
-    m.takeBall(m.players[9]);
+    const o = m.players[9];
+    m.takeBall(o);
+    m.ball.x = o.x + 0.4;
+    m.ball.z = o.z;
     run(m, 0.05);
     const before = m.controlled;
     run(m, 0.05, { x: 0, z: 0, a: true, b: false });

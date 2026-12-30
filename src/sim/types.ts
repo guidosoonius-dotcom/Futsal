@@ -64,6 +64,8 @@ export interface Control {
   z: number;
   a: boolean;
   b: boolean;
+  /** Sprinten: de duim voorbij de rand van de joystick. */
+  s?: boolean;
 }
 
 export type Phase = 'kickoff' | 'play' | 'out' | 'restart' | 'goal' | 'half' | 'end';
@@ -133,12 +135,17 @@ export interface Ball {
   /** Wie deze bal al heeft proberen te raken, als bits per speler. */
   tried: number;
   age: number;
+  /** Hoe lang dezelfde ploeg de bal nu heeft. */
+  spell: number;
+  /** Tijd tot de dribbelaar de bal weer mag aantikken. */
+  touchT: number;
 }
 
 export type MatchEvent =
   | { type: 'whistle' }
   | { type: 'buzzer' }
   | { type: 'kick'; power: number }
+  | { type: 'touch' }
   | { type: 'bounce'; power: number }
   | { type: 'post' }
   | { type: 'save'; player: number }

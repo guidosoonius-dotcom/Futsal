@@ -31,10 +31,10 @@ export function robot(seed: number) {
       if (b.held) {
         input = { x: m.dir[0], z: rng.range(-0.8, 0.8), a: true, b: false };
         hold = 5;
-      } else if (d < 9 && rng.chance(0.4)) {
+      } else if (d < 9.5 && rng.chance(0.4)) {
         input = { ...toward(gx, rng.range(-1, 1) * 4), a: false, b: true };
         hold = 8 + Math.floor(rng.range(0, 24));
-      } else if (near < 1.7 && rng.chance(0.4)) {
+      } else if (near < 2.4 && rng.chance(0.4)) {
         // Pass naar de vrijste teamgenoot, met wat menselijke afwijking.
         let best = m.players[1];
         let bs = -Infinity;
@@ -48,13 +48,13 @@ export function robot(seed: number) {
         }
         input = { ...toward(best.x + rng.range(-1, 1), best.z + rng.range(-1, 1)), a: true, b: false };
         hold = 5;
-      } else input = { ...toward(gx, p.z * 0.4 + rng.range(-3, 3)), a: false, b: false };
+      } else input = { ...toward(gx, p.z * 0.4 + rng.range(-3, 3)), a: false, b: false, s: near > 4 };
     } else if (!m.attacking(0)) {
       const o = m.owner();
       if (o) {
         input = { ...toward(b.x, b.z), a: false, b: true };
         hold = 20;
-      } else input = { ...toward(b.x, b.z), a: false, b: false };
+      } else input = { ...toward(b.x, b.z), a: false, b: false, s: true };
     }
     return input;
   };

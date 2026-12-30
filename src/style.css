@@ -42,8 +42,14 @@ section { position: absolute; inset: 0; }
   background: var(--oranje); color: var(--inkt);
   display: flex; flex-direction: column; justify-content: center; gap: clamp(7px, 2.6cqh, 14px);
 }
-h1 { font-size: clamp(38px, 14cqh, 72px); font-weight: 800; line-height: .9; letter-spacing: -.01em; }
-#uitleg-vier { font-size: 16px; }
+h1 { font-size: clamp(36px, 13cqh, 72px); font-weight: 800; line-height: .9; letter-spacing: -.01em; }
+#uitleg-vier {
+  position: absolute; top: calc(var(--st) + 12px); left: 43%; right: 0; text-align: center; font-size: 17px;
+  text-shadow: 0 1px 3px rgba(32, 23, 19, .8);
+}
+#niveaus { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 9px; background: rgba(32, 23, 19, .1); }
+#niveaus button { min-height: 38px; border-radius: 7px; font-size: 18px; color: var(--inkt); }
+#niveaus button[aria-checked='true'] { background: var(--inkt); color: var(--papier); font-weight: 800; }
 #tegenstanders { display: grid; gap: 6px; }
 #tegenstanders button {
   display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px;
@@ -84,7 +90,9 @@ h1 { font-size: clamp(38px, 14cqh, 72px); font-weight: 800; line-height: .9; let
   border: 3px solid rgba(255, 255, 255, .5); background: rgba(32, 23, 19, .16); opacity: .6;
 }
 #basis.vast { opacity: 1; }
+#basis.sprint { border-color: var(--oranje); }
 #pook { position: absolute; inset: 29px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
+#basis.sprint #pook { background: var(--oranje); }
 .knop {
   position: absolute; display: grid; place-items: center; border-radius: 50%;
   font-weight: 800; font-size: 20px; color: #fff; border: 3px solid rgba(255, 255, 255, .85);

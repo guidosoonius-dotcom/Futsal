@@ -18,12 +18,13 @@ interface Bewaard {
   tegen: string;
   gespeeld: number;
   gewonnen: number;
-  tips: number;
+  niveau: string;
+  uitleg: number;
   geluid: boolean;
 }
 const SLEUTEL = 'alphia-1-fase-0';
 const data: Bewaard = {
-  vier: DEFAULT_FOUR, tegen: OPPONENTS[0].id, gespeeld: 0, gewonnen: 0, tips: 0, geluid: true,
+  vier: DEFAULT_FOUR, tegen: OPPONENTS[0].id, gespeeld: 0, gewonnen: 0, niveau: 'normaal', uitleg: 0, geluid: true,
 };
 try {
   Object.assign(data, JSON.parse(localStorage.getItem(SLEUTEL) ?? '{}'));
@@ -31,6 +32,13 @@ try {
   // Zonder opslag begint alles gewoon opnieuw.
 }
 if (new Set(data.vier.filter((n) => SQUAD.some((p) => p.name === n))).size !== 4) data.vier = DEFAULT_FOUR;
+/** Hoeveel de tegenstander zich inhoudt; zie `ease` in de wedstrijd. */
+const NIVEAUS = [
+  { id: 'rustig', naam: 'Rustig', ease: 1.5 },
+  { id: 'normaal', naam: 'Normaal', ease: 0.8 },
+  { id: 'pittig', naam: 'Pittig', ease: 0 },
+];
+if (!NIVEAUS.some((n) => n.id === data.niveau)) data.niveau = 'normaal';
 function bewaar() {
   try {
     localStorage.setItem(SLEUTEL, JSON.stringify(data));
@@ -132,6 +140,20 @@ for (const o of OPPONENTS) {
   $('tegenstanders').append(b);
 }
 
+for (const n of NIVEAUS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.setAttribute('role', 'radio');
+  b.dataset.id = n.id;
+  b.textContent = n.naam;
+  b.addEventListener('click', () => {
+    data.niveau = n.id;
+    bewaar();
+    toonMenu();
+  });
+  $('niveaus').append(b);
+}
+
 function toonMenu() {
   scherm = 'menu';
   invoer.actief = false;
@@ -141,6 +163,9 @@ function toonMenu() {
   for (const [n, b] of namen) b.setAttribute('aria-pressed', String(data.vier.includes(n)));
   for (const b of document.querySelectorAll<HTMLElement>('#tegenstanders button')) {
     b.setAttribute('aria-checked', String(b.dataset.id === data.tegen));
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('#niveaus button')) {
+    b.setAttribute('aria-checked', String(b.dataset.id === data.niveau));
   }
   $('telling').textContent = data.gespeeld
     ? `${data.gespeeld} ${data.gespeeld === 1 ? 'wedstrijd' : 'wedstrijden'} gespeeld, ${data.gewonnen} gewonnen`
@@ -157,7 +182,8 @@ let makers: string[] = [];
 function begin() {
   geluid.start();
   const info = OPPONENTS.find((o) => o.id === data.tegen) ?? OPPONENTS[0];
-  match = new Match(lineUp(data.vier), buildOpponent(info), (Date.now() % 1e9) | 0);
+  const ease = NIVEAUS.find((n) => n.id === data.niveau)!.ease;
+  match = new Match(lineUp(data.vier), buildOpponent(info), (Date.now() % 1e9) | 0, true, ease);
   beeld.startMatch(match);
   makers = [];
   rest = traag = roepT = 0;
@@ -197,6 +223,9 @@ function verwerk(e: MatchEvent, m: Match) {
       break;
     case 'kick':
       geluid.trap(e.power);
+      break;
+    case 'touch':
+      geluid.tik();
       break;
     case 'bounce':
       geluid.stuit(e.power);
@@ -241,30 +270,35 @@ function verwerk(e: MatchEvent, m: Match) {
 
 const TIPS = [
   'Sleep met je linkerduim om te lopen',
+  'Duw je duim voorbij de ring om te sprinten',
   'Tik op Pass: de bal gaat naar de witte ring',
+  'Rode ring? Dan staat er iemand tussen',
   'Houd Schot even vast en laat los',
   'Houd Tackle vast om de bal af te pakken',
 ];
 let tipKlaar = 0;
 
 function tip(m: Match, c: Control, dt: number): string {
-  if (data.tips >= TIPS.length || m.phase !== 'play') return '';
+  const t = data.uitleg;
+  if (t >= TIPS.length || m.phase !== 'play') return '';
   const aanval = m.attacking(0);
   let klaar = false;
-  if (data.tips === 0) klaar = Math.hypot(c.x, c.z) > 0.5;
-  else if (data.tips === 1) klaar = aanval && c.a;
-  else if (data.tips === 2) klaar = m.stats[0].shots > 0;
+  if (t === 0) klaar = Math.hypot(c.x, c.z) > 0.5;
+  else if (t === 1) klaar = !!c.s;
+  else if (t === 2) klaar = aanval && c.a;
+  else if (t === 3) klaar = aanval;
+  else if (t === 4) klaar = m.stats[0].shots > 0;
   else klaar = !aanval && c.b;
   if (klaar) tipKlaar += dt;
-  if (tipKlaar > (data.tips === 0 ? 0.8 : 0.05)) {
+  if (tipKlaar > [0.8, 0.5, 0.05, 3, 0.05, 0.05][t]) {
     tipKlaar = 0;
-    data.tips++;
+    data.uitleg++;
     bewaar();
     return '';
   }
-  if ((data.tips === 1 || data.tips === 2) && !aanval) return '';
-  if (data.tips === 3 && aanval) return '';
-  return TIPS[data.tips];
+  if (t >= 2 && t <= 4 && !aanval) return '';
+  if (t === 5 && aanval) return '';
+  return TIPS[t];
 }
 
 // --- Schermonderdelen bijwerken, alleen als er iets verandert ------------------------------------

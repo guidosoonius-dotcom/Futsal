@@ -1,9 +1,12 @@
 import { AREA_R, DT, GOAL_HALF, HALF_L, HALF_W } from './constants.ts';
 import type { Match } from './match.ts';
 import type { Player, Side } from './types.ts';
-import { clamp, hyp, segDist } from './util.ts';
+import { clamp, hyp, lerp, segDist } from './util.ts';
 
 const other = (s: Side): Side => (s === 0 ? 1 : 0);
+
+/** 0 voor de zwakste ploeg uit de poule, 1 voor de sterkste. */
+const level = (m: Match, side: Side) => clamp((m.teams[side].rating - 4.5) / 3.5 - 0.3 * m.slack(side), 0, 1);
 
 /** Laat alle spelers die niet door een mens bestuurd worden nadenken en lopen. */
 export function think(m: Match) {
@@ -45,10 +48,11 @@ function goTo(p: Player, x: number, z: number, m: Match, urgent = false) {
     p.wx = p.wz = 0;
     return;
   }
-  const k = Math.min(1, d / 0.9);
+  // Wandelen als het kan, dribbelen als het moet, sprinten als het haast heeft.
+  const k = urgent || p.run > 0 ? Math.min(1, d / 0.7) : clamp(d / 2.6, 0.22, 1);
   p.wx = (dx / d) * k;
   p.wz = (dz / d) * k;
-  const far = m.attacking(p.side) ? 4.5 : 2.6;
+  const far = m.attacking(p.side) ? 7.5 : 4.5;
   p.sprint = urgent || p.run > 0 || (d > far && p.energy > 0.25);
 }
 
@@ -75,28 +79,28 @@ function support(m: Match, side: Side, field: Player[]) {
     let v: number;
     if (p.role === 1) {
       // Laatste man: ruit, altijd achter de bal om af te spelen.
-      u = clamp(bu - 5.5, -12, 4.5);
+      u = clamp(bu - 5.5, -15, 8);
       v = b.z * 0.35;
       if (cr === 2 || cr === 3) v = b.z * 0.15;
     } else if (p.role === 4) {
-      u = clamp(bu + 7, -2, 12.8);
-      v = b.z > 0 ? -1.6 : 1.6;
-      if (Math.abs(b.z) < 2) v = p.z > 0 ? 2 : -2;
+      u = clamp(bu + 9.5, 0, 16);
+      v = b.z > 0 ? -2 : 2;
+      if (Math.abs(b.z) < 2) v = p.z > 0 ? 2.6 : -2.6;
     } else {
       const s = p.role === 2 ? -1 : 1;
-      u = clamp(bu + 1.8, -9, 12.5);
-      v = s * 6;
+      u = clamp(bu + 4, -11, 15.5);
+      v = s * 7.4;
       // Speelt de spits de bal, of komt hij van de andere flank, dan naar binnen.
       if (cr === 4) {
-        u = clamp(bu + 1.5, -9, 13);
-        v = s * 4.8;
+        u = clamp(bu + 3.5, -11, 16);
+        v = s * 5.5;
       } else if ((cr === 2 || cr === 3) && cr !== p.role) {
-        u = clamp(bu + 2.5, -9, 13);
-        v = s * 4.6;
-      } else if (cr === 1 || cr === 0) u = clamp(bu + 5, -9, 9);
+        u = clamp(bu + 4.5, -11, 16);
+        v = s * 5;
+      } else if (cr === 1 || cr === 0) u = clamp(bu + 6.5, -11, 12);
     }
     if (p.run > 0) {
-      u = clamp(u + 5, -9, 13.6);
+      u = clamp(u + 6, -11, 17);
       v = Math.sign(-b.z || 1) * 1.8;
     }
 
@@ -107,7 +111,7 @@ function support(m: Match, side: Side, field: Player[]) {
       let best = -Infinity;
       for (let i = 0; i < 9; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const r = i === 8 ? 0 : 2.4;
+        const r = i === 8 ? 0 : 2.8;
         const x = clamp(u * dir + Math.cos(a) * r, -HALF_L + 1.2, HALF_L - 1.2);
         const z = clamp(v + Math.sin(a) * r, -HALF_W + 0.8, HALF_W - 0.8);
         const open = clamp(m.laneClear(side, b.x, b.z, x, z), 0, 2.5);
@@ -117,7 +121,7 @@ function support(m: Match, side: Side, field: Player[]) {
         // Houd het veld groot: niet bij een teamgenoot in de buurt gaan staan.
         let crowd = 0;
         for (const q of field) {
-          if (q !== p) crowd += clamp(4.5 - hyp(q.x - x, q.z - z), 0, 4.5);
+          if (q !== p) crowd += clamp(5.5 - hyp(q.x - x, q.z - z), 0, 5.5);
         }
         const s = open * 0.9 + room * 0.4 - r * 0.15 - stay - crowd * 0.35;
         if (s > best) {
@@ -140,6 +144,7 @@ function defend(m: Match, side: Side, field: Player[], user: boolean) {
   const gx = -m.goalX(side);
   const foes = m.players.filter((p) => p.side !== side && p.role > 0);
   const press = m.teams[side].style.pressLine;
+  const lv = level(m, side);
   const bu = b.x * dir;
 
   // Wie zet druk? De bestuurde speler als die in de buurt is, anders de dichtstbijzijnde.
@@ -151,7 +156,7 @@ function defend(m: Match, side: Side, field: Player[], user: boolean) {
     if (c.role > 0 && goalSide && hyp(c.x - b.x, c.z - b.z) < 5) presser = c;
     else if (!goalSide && presser === c) presser = m.nearest(b.x, b.z, side, true, c.id);
   }
-  const active = bu < press || (presser && hyp(presser.x - b.x, presser.z - b.z) < 3);
+  const active = bu < press || (presser && hyp(presser.x - b.x, presser.z - b.z) < 2.2);
 
   const free = field.filter((p) => p !== presser);
   // Gevaarlijkste tegenstanders eerst dekken.
@@ -172,7 +177,8 @@ function defend(m: Match, side: Side, field: Player[], user: boolean) {
     free.splice(free.indexOf(best), 1);
     // Tussen de man en het eigen doel, iets naar de bal toe.
     const l = hyp(gx - f.x, f.z) || 1;
-    const back = clamp(l * 0.24, 1.1, 3.4);
+    // Ver van het doel ruim dekken, dichtbij kort. Sterke teams dekken overal korter.
+    const back = clamp(l * lerp(0.34, 0.24, lv), 1.3, lerp(5.2, 3.6, lv));
     let x = f.x + ((gx - f.x) / l) * back + (b.x - f.x) * 0.08;
     const z = f.z - (f.z / l) * back + (b.z - f.z) * 0.12;
     const u = Math.min(x * dir, press);
@@ -187,7 +193,14 @@ function defend(m: Match, side: Side, field: Player[], user: boolean) {
   if (presser) {
     const l = hyp(gx - b.x, b.z) || 1;
     // Niet actief: zakken en de passlijn dicht houden.
-    const gap = active ? (user ? 1.2 : 1.05) : 3.2;
+    let gap = active ? (user ? 1.5 : lerp(2.1, 1.35, lv)) : lerp(4.5, 3.4, lv);
+    gap += 0.8 * m.slack(side);
+    // Dicht bij het eigen doel mag er niets meer weg.
+    if (l < 8) gap = Math.min(gap, 1.2 + 0.4 * m.slack(side));
+    // Ligt de bal los voor de voeten van de dribbelaar, dan instappen.
+    const o = m.owner();
+    const loose = o ? hyp(b.x - o.x, b.z - o.z) : 0;
+    if (loose > 0.95 && hyp(presser.x - b.x, presser.z - b.z) < 1.8) gap = 0;
     presser.tx = b.x + ((gx - b.x) / l) * gap;
     presser.tz = b.z - (b.z / l) * gap;
   }
@@ -200,13 +213,15 @@ function tryTackle(m: Match, p: Player, user: boolean) {
   const o = m.owner();
   if (!o || o.side === p.side || b.held || p.tackleCd > 0 || p.stun > 0 || p.lunge > 0) return;
   const d = hyp(b.x - p.x, b.z - p.z);
-  if (d > 1.35) return;
+  if (d > 1.5) return;
   // Kans per stap; sterkere teams grijpen sneller in, eigen teamgenoten zijn voorzichtig.
-  // Een mens reageert trager dan de computer, dus krijgt hij iets meer tijd aan de bal.
-  const eager = user ? 0.9 : clamp(0.7 + (m.teams[p.side].rating - 4.5) * 0.3, 0.5, 2) * (m.human ? 0.65 : 1);
-  if (!m.rng.chance(eager * DT)) return;
+  // Een mens reageert trager dan de computer, dus krijgt hij meer tijd aan de bal.
+  const eager = user ? 0.9 : lerp(0.35, 1.3, level(m, p.side)) * (1 - 0.5 * m.slack(p.side));
+  // Een bal die los ligt is het moment om te happen.
+  const loose = hyp(b.x - o.x, b.z - o.z) > 0.75 ? 2.5 : 1;
+  if (!m.rng.chance(eager * loose * DT)) return;
   m.startLunge(p, b.x - p.x, b.z - p.z);
-  p.tackleCd = user ? 1.8 : 1.3;
+  p.tackleCd = user ? 2.2 : 1.8;
 }
 
 function chase(m: Match, side: Side, field: Player[], user: boolean) {
@@ -236,7 +251,7 @@ function chase(m: Match, side: Side, field: Player[], user: boolean) {
   // Eerst zien wat er gebeurt, dan pas reageren.
   if (b.kind === 'pass' && b.age < m.reaction(side)) return;
   // Een pass van de ander alleen onderscheppen als het echt kan.
-  if (b.target >= 0 && bt > 1.1) return;
+  if (b.target >= 0 && bt > lerp(0.7, 1.1, level(m, side))) return;
   best.tx = at.x;
   best.tz = at.z;
   best.run = Math.max(best.run, 0.05);
@@ -249,7 +264,7 @@ export function chanceFrom(m: Match, side: Side, x: number, z: number): number {
   const gx = m.goalX(side);
   const d = hyp(gx - x, z);
   const a = Math.atan2(Math.abs(z), Math.abs(gx - x));
-  let v = 0.72 * Math.exp(-Math.max(0, d - 3) / 6.5) * Math.max(0.12, Math.cos(a));
+  let v = 0.72 * Math.exp(-Math.max(0, d - 3) / 7.5) * Math.max(0.12, Math.cos(a));
   for (const o of m.players) {
     if (o.side === side || o.role === 0) continue;
     const s = segDist(o.x, o.z, x, z, gx, 0);
@@ -263,18 +278,20 @@ export function chanceFrom(m: Match, side: Side, x: number, z: number): number {
 function bestPass(m: Match, p: Player): { q: Player | null; v: number } {
   const side = p.side;
   const style = m.teams[side].style;
+  // Rustig opbouwen, maar na een paar seconden moet het naar voren.
+  const push = lerp(0.01, 0.03, clamp((m.ball.spell - 1.5) / 4, 0, 1));
   let q: Player | null = null;
   let v = -Infinity;
   for (const r of m.players) {
     if (r.side !== side || r === p || (r.role === 0 && p.role === 0)) continue;
     if (r.role === 0 && m.phase === 'restart') continue;
     const d = hyp(r.x - p.x, r.z - p.z);
-    if (d < 1.5 || d > 20) continue;
+    if (d < 2 || d > 24) continue;
     const lane = m.laneClear(side, m.ball.x, m.ball.z, r.x, r.z);
-    const safe = clamp(0.35 + lane * 0.4, 0.05, 1) * (d > 13 ? 0.75 : 1);
+    const safe = clamp(0.35 + lane * 0.4, 0.05, 1) * (d > 15 ? 0.75 : 1);
     const gain = (r.x - p.x) * m.dir[side];
     const s =
-      safe * (chanceFrom(m, side, r.x, r.z) * 0.95 + 0.09 + gain * 0.006) * style.pass -
+      safe * (chanceFrom(m, side, r.x, r.z) * 0.95 + 0.09 + gain * push) * style.pass -
       (1 - safe) * 0.11 -
       (r.role === 0 ? 0.09 : 0) -
       (r.id === p.from ? 0.05 : 0);
@@ -300,19 +317,22 @@ function carry(m: Match, p: Player) {
   const foe = m.nearest(p.x, p.z, other(side));
   const fd = foe ? hyp(foe.x - p.x, foe.z - p.z) : 9;
 
-  if (p.think <= 0) {
-    p.think = m.reaction(side) * m.rng.range(0.7, 1.3);
+  if (p.think <= 0 && m.canKick(p)) {
+    p.think = m.reaction(side) * m.rng.range(0.8, 1.5);
     const noise = () => m.rng.gauss(0.035 + Math.max(0, 8 - rating) * 0.008);
+    const hurry = clamp((m.ball.spell - 2) / 5, 0, 1);
     const gx = m.goalX(side);
     const dist = hyp(gx - p.x, p.z);
     const here = chanceFrom(m, side, p.x, p.z);
-    const shot = (here + (dist < 5 ? 0.12 : 0)) * style.shoot + noise();
+    const shot = (here + (dist < 5 ? 0.12 : 0)) * style.shoot * (1.1 + hurry * 0.4) + noise();
     const pass = bestPass(m, p);
-    const passV = pass.v + (fd < 1.5 ? 0.07 : 0) + noise();
+    const passV = pass.v + (fd < 2 ? 0.07 : 0) + noise();
     const ahead = chanceFrom(m, side, p.x + dir * 2, p.z * 0.9);
-    const drib = (ahead * 0.85 + 0.1) * style.dribble * (fd < 1.3 ? 0.6 : 1) + noise();
+    // Met een vrije strook voor je gewoon opstomen.
+    const free = m.laneClear(side, p.x, p.z, clamp(p.x + dir * 4, -HALF_L, HALF_L), p.z * 0.85) > 1.3;
+    const drib = (ahead * 0.85 + 0.115 + (free ? 0.07 + hurry * 0.06 : 0)) * style.dribble * (fd < 1.6 ? 0.6 : 1) + noise();
 
-    if (shot > 0.17 && shot >= passV && shot >= drib * 0.95) {
+    if (shot > 0.105 - hurry * 0.035 && shot >= passV && shot >= drib * 0.95) {
       const k = m.players[other(side) * 5];
       const far = k.z > p.z * 0.1 ? -1 : 1;
       const corner = m.rng.chance(0.75) ? far : -far;
@@ -329,13 +349,13 @@ function carry(m: Match, p: Player) {
     for (let i = -4; i <= 4; i++) {
       const base = Math.atan2(-p.z * 0.35, dir * Math.max(2, dist * 0.5));
       const a = base + i * 0.42;
-      const x = p.x + Math.cos(a) * 2.4;
-      const z = p.z + Math.sin(a) * 2.4;
-      let s = -Math.abs(i) * 0.16;
+      const x = p.x + Math.cos(a) * 3;
+      const z = p.z + Math.sin(a) * 3;
+      let s = -Math.abs(i) * 0.24;
       for (const o of m.players) {
         if (o.side === side || o.role === 0) continue;
         const r = segDist(o.x, o.z, p.x, p.z, x, z).d;
-        if (r < 1.7) s -= (1.7 - r) * 1.1;
+        if (r < 1.5) s -= (1.5 - r) * 1.1;
       }
       if (Math.abs(z) > HALF_W - 0.6 || Math.abs(x) > HALF_L - 0.7) s -= 2;
       if (s > best) {
@@ -350,7 +370,8 @@ function carry(m: Match, p: Player) {
   const d = hyp(dx, dz) || 1;
   p.wx = dx / d;
   p.wz = dz / d;
-  p.sprint = p.energy > 0.3 && fd < 5;
+  // Sprinten met de bal alleen als er ruimte voor je ligt.
+  p.sprint = p.energy > 0.35 && fd > 3.2 && (m.u(side, p.x) > -4 || fd > 6);
 }
 
 // --- Keeper -------------------------------------------------------------------------------

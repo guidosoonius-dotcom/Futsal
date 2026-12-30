@@ -182,12 +182,11 @@ export function hall(): THREE.Group {
       parts.push(along ? [4.9, 0.05, 0.07, x, y, z + 0.06, wood] : [0.07, 0.05, 4.9, x, y, z, wood]);
     }
   };
-  rack(-9, -d / 2 + 0.12, true);
-  rack(9, -d / 2 + 0.12, true);
+  for (const x of [-15.5, -9.5, 9.5, 15.5]) rack(x, -d / 2 + 0.12, true);
   rack(-w / 2 + 0.12, 0, false);
   rack(w / 2 - 0.12, 0, false);
   // Blauwe stijlen en gymbanken
-  for (const x of [-15, -3.6, 3.6, 15]) parts.push([0.35, h, 0.2, x, h / 2, -d / 2 + 0.1, '#26365a']);
+  for (const x of [-19, -12.5, -3.6, 3.6, 12.5, 19]) parts.push([0.35, h, 0.2, x, h / 2, -d / 2 + 0.1, '#26365a']);
   for (const x of [-5.6, 5.6]) {
     parts.push([4.4, 0.08, 0.36, x, 0.42, -d / 2 + 1, wood], [0.1, 0.4, 0.3, x - 1.7, 0.2, -d / 2 + 1, '#8a683a'], [0.1, 0.4, 0.3, x + 1.7, 0.2, -d / 2 + 1, '#8a683a']);
   }

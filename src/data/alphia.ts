@@ -47,7 +47,7 @@ export const SQUAD: FieldPlayerDef[] = [
   },
 ];
 
-const STYLE: Style = { shoot: 1, pass: 1, dribble: 1, pressLine: 4 };
+const STYLE: Style = { shoot: 1, pass: 1, dribble: 1, pressLine: 2 };
 
 /** Zet vier gekozen spelers op hun plek: beste verdediger achter, beste schutter voorin. */
 export function lineUp(names: string[]): TeamDef {

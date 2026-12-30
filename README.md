@@ -8,7 +8,7 @@ Een korte zaalvoetbalgame voor de iPhone, met Alphia 1 in de hoofdrol. Nu in fas
 
 ```bash
 npm install
-npm run dev      # speel lokaal; op een computer: pijltjes of WASD, J is pass, K is schot
+npm run dev      # speel lokaal; op een computer: pijltjes of WASD, shift is sprint, J is pass, K is schot
 npm test         # controleert spelregels en besturing
 npm run balans   # laat de computer wedstrijden spelen en toont de cijfers
 npm run build    # maakt één bestand: dist/index.html

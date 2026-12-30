@@ -22,7 +22,7 @@ export const OPPONENTS: OpponentInfo[] = [
     points: 6,
     place: 11,
     kit: { shirt: '#f5c518', shorts: '#1b1b1b', socks: '#f5c518', keeper: '#5b6470' },
-    style: { shoot: 1.35, pass: 0.9, dribble: 1, pressLine: -2 },
+    style: { shoot: 1.35, pass: 0.9, dribble: 1, pressLine: -5 },
     note: 'Schiet graag van ver',
   },
   {
@@ -33,7 +33,7 @@ export const OPPONENTS: OpponentInfo[] = [
     place: 5,
     // Wit shirt: rood lijkt op een klein scherm te veel op oranje.
     kit: { shirt: '#f4f4f4', shorts: '#c4282d', socks: '#c4282d', keeper: '#3c3f45' },
-    style: { shoot: 1, pass: 1, dribble: 1.2, pressLine: 1 },
+    style: { shoot: 1, pass: 1, dribble: 1.2, pressLine: -2 },
     note: 'Loert op de counter',
   },
   {
@@ -43,7 +43,7 @@ export const OPPONENTS: OpponentInfo[] = [
     points: 33,
     place: 1,
     kit: { shirt: '#1d1b22', shorts: '#1d1b22', socks: '#c4282d', keeper: '#4f8f5b' },
-    style: { shoot: 1, pass: 1.1, dribble: 1.05, pressLine: 9 },
+    style: { shoot: 1, pass: 1.1, dribble: 1.05, pressLine: 8 },
     note: 'Nog zonder puntverlies',
   },
 ];

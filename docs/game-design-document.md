@@ -1,6 +1,6 @@
 # Alphia 1: de zaalvoetbalgame
 
-**Game design document, versie 0.2** · 30 december 2026 · Werktitel, nog te kiezen
+**Game design document, versie 0.3** · 30 december 2026 · Werktitel, nog te kiezen
 
 Hoe je dit leest:
 
@@ -65,9 +65,9 @@ Er is geen echte rust. In het district wisselen teams ook direct van speelhelft 
 
 ### Veld en camera 🔶
 
-- Speelveld van **32 x 18 meter**. Een echt veld is 40 x 20 [1]; iets kleiner geeft in 3 minuten meer kansen.
+- Speelveld van **40 x 20 meter**, het echte zaalvoetbalveld [1]. Versie 0.2 had 32 x 18; dat bleek te krap, zie [Speelgevoel](#speelgevoel-wat-we-leerden-van-de-eerste-versie).
 - Doelen van 3 x 2 meter, zoals in het echt.
-- Camera schuin van opzij, ongeveer 22 meter veld in beeld. Hij volgt de bal en zoomt iets uit bij een counter.
+- Camera schuin van opzij, ongeveer 25 meter veld in beeld. Hij volgt de bal en zoomt iets uit bij een counter.
 - Pijltjes aan de rand van het scherm wijzen teamgenoten buiten beeld aan.
 
 ### Besturing
@@ -76,14 +76,52 @@ Links zit een zwevende joystick: die verschijnt waar je duim landt. Rechts zitte
 
 | | Jullie hebben de bal | De tegenstander heeft de bal |
 |---|---|---|
-| **Joystick** | Lopen, tot aan de rand is sprinten | Lopen, tot aan de rand is sprinten |
+| **Joystick** | Lopen. Duim voorbij de ring: sprinten | Lopen. Duim voorbij de ring: sprinten |
 | **Knop A** | Tik: pass in de richting van de joystick. Vasthouden: harde, diepe pass | Tik: wissel naar de speler het dichtst bij de bal |
 | **Knop B** | Vasthouden om kracht te laden, loslaten is schieten. Joystick bepaalt de hoek | Tik: bal afpakken. Vasthouden: druk zetten en meebewegen |
 | **Actieknop** | Verschijnt alleen als de actiemeter vol is | Verschijnt alleen als de actiemeter vol is |
 
 - **Automatisch wisselen:** na een pass bestuur je direct de ontvanger. Bij balverlies krijg je de dichtstbijzijnde verdediger.
-- **Richthulp:** een pass zoekt de beste teamgenoot binnen 35 graden van je joystick. Schoten krijgen lichte hulp richting het doel.
+- **Richthulp:** een pass zoekt de beste teamgenoot binnen 35 graden van je joystick. Een ring laat vooraf zien wie dat is: wit is vrij, rood betekent dat er iemand tussen staat. De ontvanger ligt vast zodra je de knop indrukt, dus een uitschietende duim verandert niets meer. Schoten krijgen lichte hulp richting het doel.
+- **Hulp bij de aanname:** de ontvanger loopt zelf naar de bal, tot je je duim duidelijk een andere kant op beweegt.
 - **Voorinvoer:** druk je vlak voor balontvangst al op schieten, dan schiet je speler in één keer. Zo ontstaan een-tweetjes en intikkers.
+
+### De bal 🔶
+
+De bal rolt altijd vrij. De dribbelaar tikt hem om de paar passen aan:
+
+| | Rustig lopen | Sprinten |
+|---|---|---|
+| Afstand tot de voet | ongeveer 0,4 meter | ongeveer 0,8 meter, met uitschieters tot 0,9 |
+| Tikken | elke 0,3 seconde, kort | elke 0,4 seconde, lang |
+| Risico | Bal afgeschermd met je lichaam | Een verdediger die eerder bij de bal is, pakt hem af |
+
+- Hoe hoger de techniek, hoe korter en zuiverder de tikken.
+- Passen en schieten kan alleen als de bal binnen 1 meter ligt. Anders loopt de speler er eerst naartoe.
+- Wie de bal verovert, heeft 0,8 seconde rust. Wie hem kwijt is, kan hem 1,4 seconde niet terugpakken.
+
+### Speelgevoel: wat we leerden van de eerste versie
+
+Guido speelde versie 0.2 en vond die lastig, met passes die matig aankwamen, een vastgeplakte bal, een (te) arcade gevoel en misschien een te klein veld. We hebben opgezocht hoe andere games en echt zaalvoetbal dit doen, en in de eigen wedstrijd gemeten waar het misging.
+
+| Opmerking | Wat we vonden | Wat er veranderde |
+|---|---|---|
+| **Lastig** | Een speler had de bal meestal maar een halve seconde, en de bal wisselde 22 keer per minuut van ploeg | Verdedigers houden afstand en happen minder vaak. Drie niveaus: Rustig, Normaal en Pittig |
+| **Passes** | Richthulp staat bij EA standaard aan [8]. Bij ons werd de ontvanger pas bij het loslaten gekozen | Ontvanger vast bij het indrukken, rode of witte ring, helft minder afwijking |
+| **Vastgeplakt** | De bal zat letterlijk aan de speler vast. Het advies van ontwikkelaars is juist: een losse bal die bij elke aanraking een zetje krijgt [9] | Losse bal met tikken, zie hierboven |
+| **Te arcade** | Echte zaalvoetballers wandelen en joggen ongeveer driekwart van hun afstand [10]. Bij ons rende iedereen bijna altijd | Lagere topsnelheid, trager optrekken, sprinten alleen als je het zelf wilt |
+| **Te klein veld** | Meer ruimte per speler geeft minder balverlies en minder duels [11]. Wij hadden 58 m² per speler, echt is het 80 | Het echte veld van 40 x 20 |
+
+Gemeten met de robot tegen RKDEO 4, versie 0.2 tegenover versie 0.3 op Normaal:
+
+| | Was | Is |
+|---|---|---|
+| Passes die aankomen, robot en tegenstander samen | 74% | 85% |
+| Balwissels per minuut | 22 | 14 |
+| Ruimte bij de aanname | 1,8 m | 2,3 m |
+| Tijd aan de bal, middelste waarde | 0,5 s | 0,7 s |
+| Passes per minuut, beide teams | 43 | 26 |
+| Afstand tussen speler en bal | 0,5 m, altijd gelijk | 0,4 tot 0,9 m, steeds anders |
 
 ### Regels
 
@@ -124,9 +162,9 @@ Hierop stellen we de wedstrijd af in fase 0 en 1.
 
 | Meting | Doel |
 |---|---|
-| Doelpunten per wedstrijd, beide teams samen | 4 tot 7 |
+| Doelpunten per wedstrijd, beide teams samen | 3 tot 6 |
 | Schoten per wedstrijd, beide teams samen | 12 tot 16 |
-| Winst van een gemiddelde speler op niveau Competitie | 55 tot 60% |
+| Winst van een gemiddelde speler op niveau Normaal, tegen een gelijkwaardige ploeg | 50 tot 60% |
 | Langste tijd zonder kans of balverovering | 15 seconden |
 
 ---
@@ -141,10 +179,10 @@ Elke veldspeler heeft vijf scores van 1 tot 10. **Iedereen begint met precies 30
 
 | Score | Wat het doet 🔶 |
 |---|---|
-| Snelheid | Topsnelheid van 5,8 (score 1) tot 7,6 meter per seconde (score 10) |
+| Snelheid | Topsnelheid van 5,3 (score 1) tot 7,1 meter per seconde (score 10). Zonder sprint 60% daarvan |
 | Schot | Balsnelheid van 15 tot 24 meter per seconde, en een zuiverder schot |
 | Techniek | Zuiverheid van de pass, en bal dicht aan de voet |
-| Verdedigen | Kans op balverovering: 50%, plus 6% per punt verschil met de techniek van de tegenstander, tussen 15 en 85% |
+| Verdedigen | Kans op balverovering: 42%, plus 5% per punt verschil met de techniek van de tegenstander, en 20% extra als de bal los van de voet ligt |
 | Conditie | Sprinten van 7 (score 1) tot 15 seconden (score 10) voor de energie op is |
 
 ### De selectie
@@ -260,10 +298,10 @@ Na jouw wedstrijd speelt de computer de overige vijf duels van de speelronde uit
 |---|---|---|---|
 | Reactietijd | 450 ms | 320 ms | 200 ms |
 | Afwijking in de pass | 9° | 5° | 2° |
-| Zet druk vanaf | eigen helft | middenlijn | hele veld |
+| Zet druk vanaf | diep op eigen helft | net voor de middenlijn | bijna het hele veld |
 | Keeper stopt | 50% | 60% | 70% |
 
-De speler kiest bij de start **Recreant** (alle tegenstanders 1 punt zwakker), **Competitie** of **Kampioen** (1 punt sterker).
+De speler kiest een niveau: **Rustig**, **Normaal** (standaard) of **Pittig**. Op Pittig speelt de computer op volle sterkte. Op de andere twee reageert, loopt, tackelt, passt en schiet hij minder goed. Het eigen team blijft altijd gelijk.
 
 ### Rivalen 🔶
 
@@ -282,9 +320,9 @@ De speler kiest bij de start **Recreant** (alle tegenstanders 1 punt zwakker), *
 | **Uitslag** | Doelpuntenmakers, held van de wedstrijd, ervaring per speler |
 | **Stand** | Ranglijst met pijltjes voor stijgers en dalers, uitslagen van de ronde |
 | **Team** | Acht spelerskaarten: hoofd, scores, actie, statistieken, punten verdelen |
-| **Instellingen** | Moeilijkheid, geluid, muziek, links- of rechtshandig, voortgang bewaren |
+| **Instellingen** | Niveau, geluid, muziek, links- of rechtshandig, voortgang bewaren |
 
-De eerste wedstrijd is ook de uitleg: drie korte aanwijzingen in beeld (lopen, passen, schieten) op het moment dat je ze nodig hebt. Daarna komen ze niet terug.
+De eerste wedstrijd is ook de uitleg: korte aanwijzingen in beeld (lopen, sprinten, passen, schieten, tackelen) op het moment dat je ze nodig hebt. Daarna komen ze niet terug.
 
 ---
 
@@ -374,19 +412,19 @@ Elke fase eindigt met iets speelbaars en een ja/nee-vraag. Bij *nee* gaan we nie
 
 ### Stand van fase 0
 
-De eerste speelbare versie staat er. Wat erin zit: lopen, sprinten en energie, pass en diepe pass, geladen schot, wisselen, tackelen en druk zetten, keepers, intrap, hoekschop, doelworp, twee helften, drie tegenstanders (ASW 8, RKDEO 4 en ARC 2) en een keuze uit de zeven veldspelers. Eenvoudig geluid en blokpoppetjes die op het team lijken zijn alvast meegenomen.
+De eerste speelbare versie staat er. Wat erin zit: lopen, sprinten en energie, pass en diepe pass, geladen schot, wisselen, tackelen en druk zetten, keepers, intrap, hoekschop, doelworp, twee helften, drie tegenstanders (ASW 8, RKDEO 4 en ARC 2) drie niveaus en een keuze uit de zeven veldspelers. Eenvoudig geluid en blokpoppetjes die op het team lijken zijn alvast meegenomen.
 
 Bewust nog niet: overtredingen en strafschoppen, wissels, speciale acties, juichmomenten per speler, groei en de competitie.
 
 Balansmeting, 40 wedstrijden per tegenstander. De *robot* is een matige speler die vijf keer per seconde beslist en alleen de joystick en knoppen gebruikt. Zelf meten: `npm run balans`.
 
-| Robot tegen | Winst | Doelpunten samen | Schoten samen | Keeper stopt |
-|---|---|---|---|---|
-| ASW 8 | 78% | 5,0 | 21 | 61% |
-| RKDEO 4 | 28% | 4,5 | 16 | 60% |
-| ARC 2 | 18% | 4,3 | 14 | 59% |
+| Robot tegen | Winst op Rustig | Normaal | Pittig | Doelpunten samen (Normaal) | Schoten samen (Normaal) |
+|---|---|---|---|---|---|
+| ASW 8 | 90% | 88% | 68% | 3,5 | 19 |
+| RKDEO 4 | 73% | 48% | 23% | 2,7 | 14 |
+| ARC 2 | 25% | 5% | 0% | 3,8 | 13 |
 
-De doelpunten vallen binnen de streefwaarden van hoofdstuk 3; tegen ASW 8 vallen er nog iets te veel schoten. Of het leuk speelt kan een robot niet zeggen: dat is de test op de iPhone.
+Er vallen nu iets minder doelpunten dan in versie 0.2 (toen 4,3 tot 5,0). Dat hoort bij het grotere veld en het rustiger tempo, maar tegen RKDEO 4 ligt het net onder de streefwaarde. ARC 2 is op Pittig voor de robot niet te verslaan. Of het leuk speelt kan een robot niet zeggen: dat is de test op de iPhone.
 
 **Ideeën voor daarna**, nog zonder volgorde:
 
@@ -454,5 +492,10 @@ Inside joke:
 5. WebKit, [bug 237350](https://bugs.webkit.org/show_bug.cgi?id=237350), over de zevendagengrens voor opgeslagen gegevens. Alleen via zoekresultaat.
 6. Three.js-forum, [vergelijking van WebGPU en WebGL](https://discourse.threejs.org/t/webgpurenderer-2x-slower-cpu-and-5-10x-slower-first-frame-than-webglrenderer-on-many-mesh-scenes-r183-same-on-both-backends/91904). Alleen via zoekresultaat.
 7. WebKit, [bug 276959](https://bugs.webkit.org/show_bug.cgi?id=276959), over de beeldsnelheid met bewegende poppetjes. Alleen via zoekresultaat.
+
+8. EA, [uitleg van de besturingsinstellingen in FIFA 22](https://www.ea.com/able/resources/fifa/fifa-22/ps5/customise-controls-settings). Alleen via zoekresultaat.
+9. Unity-forum, [realistisch dribbelen met een bal](https://discussions.unity.com/t/realistic-soccer-ball-dribbling-626892/626892). Alleen via zoekresultaat.
+10. [Afstanden in 30 officiële zaalvoetbalwedstrijden](https://pmc.ncbi.nlm.nih.gov/articles/PMC6945045/table/t0002): 3.441 van 4.730 meter wandelend of joggend. Alleen via zoekresultaat.
+11. Frontiers in Sports and Active Living (2025), [overzicht van veldgrootte bij kleine partijvormen](https://www.frontiersin.org/articles/10.3389/fspor.2025.1592536/full). Gaat niet specifiek over zaalvoetbal. Alleen via zoekresultaat.
 
 De stand van de competitie komt uit schermafbeeldingen die Guido op 30 december 2026 heeft aangeleverd. De teamfoto en schermafbeeldingen staan bewust niet in deze repository.

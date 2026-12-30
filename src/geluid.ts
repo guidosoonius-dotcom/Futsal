@@ -61,6 +61,10 @@ export class Geluid {
     this.toon('sine', 170 + kracht * 90, 55, 0.12, 0.25 + kracht * 0.4);
     this.sis(1600, 0.8, 0.05, 0.12 + kracht * 0.25);
   }
+  /** Voet tegen de bal tijdens het dribbelen. */
+  tik() {
+    this.toon('sine', 190, 90, 0.05, 0.09);
+  }
   stuit(kracht: number) {
     this.toon('sine', 140, 60, 0.09, 0.22 * kracht);
   }

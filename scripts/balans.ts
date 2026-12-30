@@ -8,13 +8,19 @@ import { robot } from './robot.ts';
 const N = Number(process.argv[2] ?? 60);
 const pct = (a: number, b: number) => `${Math.round((100 * a) / Math.max(1, b))}%`.padStart(5);
 
-for (const human of [false, true]) {
-  console.log(human ? '\nRobot aan de knoppen tegen de computer' : 'Computer tegen computer');
+const RONDES: [string, boolean, number][] = [
+  ['Computer tegen computer', false, 0],
+  ['\nRobot aan de knoppen, niveau Rustig', true, 1.5],
+  ['\nRobot aan de knoppen, niveau Normaal', true, 0.8],
+  ['\nRobot aan de knoppen, niveau Pittig', true, 0],
+];
+for (const [titel, human, ease] of RONDES) {
+  console.log(titel);
   console.log('tegenstander   winst gelijk verlies | goals  voor tegen | schoten  op doel  gered | passes  raak | bezit | tackles');
   for (const info of OPPONENTS) {
     const s = { w: 0, d: 0, l: 0, gf: 0, ga: 0, sh: 0, on: 0, sv: 0, pa: 0, ok: 0, poss: 0, tot: 0, tk: 0, shU: 0 };
     for (let i = 0; i < N; i++) {
-      const m = new Match(lineUp(DEFAULT_FOUR), buildOpponent(info), 1000 + i, human);
+      const m = new Match(lineUp(DEFAULT_FOUR), buildOpponent(info), 1000 + i, human, ease);
       const bot = robot(i);
       let guard = 0;
       while (m.phase !== 'end') {

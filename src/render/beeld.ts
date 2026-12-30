@@ -7,7 +7,9 @@ import { clamp, hyp, lerp } from '../sim/util.ts';
 import { Poppetje, type Pose } from './poppetje.ts';
 import { hall } from './zaal.ts';
 
-const VIEW_W = 21.5;
+const VIEW_W = 24;
+/** Poppetjes iets groter dan echt, voor de leesbaarheid op een klein scherm. */
+const DOLL = 1.18;
 /** De bal wordt groter getekend dan hij rekent, anders is hij op een telefoon niet te volgen. */
 const BALL_VIEW = 0.225;
 const FOV = 30;
@@ -157,6 +159,7 @@ export class Beeld {
       const def = p.role === 0 ? t.keeper : t.field[p.role - 1];
       const kit = { shirt: p.role === 0 ? t.kit.keeper : t.kit.shirt, shorts: t.kit.shorts, socks: t.kit.socks };
       const d = new Poppetje(def.look, kit, p.role === 0);
+      d.root.scale.setScalar(DOLL);
       this.pitch.add(d.root);
       return d;
     });
@@ -241,18 +244,19 @@ export class Beeld {
 
     this.ball.position.set(bx, by - BALL_R + BALL_VIEW, bz);
     const o = m.owner();
-    const vx = o && !b.held ? o.vx : b.vx;
-    const vz = o && !b.held ? o.vz : b.vz;
-    this.ball.rotation.x += vz * dt * 5;
-    this.ball.rotation.z -= vx * dt * 5;
+    this.ball.rotation.x += b.vz * dt * 5;
+    this.ball.rotation.z -= b.vx * dt * 5;
 
     const me = m.players[m.controlled];
     this.ring.visible = m.phase !== 'goal' && m.phase !== 'end';
     this.ring.position.x = lerp(me.px, me.x, alpha);
     this.ring.position.z = lerp(me.pz, me.z, alpha);
-    const t = m.phase === 'play' || m.phase === 'restart' ? m.previewTarget(input) : -1;
+    const t = m.phase === 'play' || m.phase === 'restart' ? m.aimTarget : -1;
     this.targetRing.visible = t >= 0;
-    if (t >= 0) this.targetRing.position.set(m.players[t].x, 0.03, m.players[t].z);
+    if (t >= 0) {
+      this.targetRing.position.set(m.players[t].x, 0.03, m.players[t].z);
+      (this.targetRing.material as THREE.MeshBasicMaterial).color.set(m.aimRisk ? '#e0342b' : '#ffffff');
+    }
     const own = o === me && !b.held;
     this.aim.visible = own && m.charge >= 0;
     if (this.aim.visible) {
@@ -269,7 +273,7 @@ export class Beeld {
     const fast = clamp(Math.abs(o ? o.vx : b.vx) / 14, 0, 1);
     const wantZoom = goal ? 0.72 : 1 + fast * 0.07;
     this.zoom += (wantZoom - this.zoom) * Math.min(1, dt * 1.6);
-    const dist = Math.max(VIEW_W / (2 * tan * aspect), 10.6 / (2 * tan)) * this.zoom;
+    const dist = Math.max(VIEW_W / (2 * tan * aspect), 11.4 / (2 * tan)) * this.zoom;
     const half = tan * aspect * dist;
     // Ruimte achter het doel, zodat het niet onder de knoppen verdwijnt.
     const limit = Math.max(0, HALF_L + 3.6 - half);
