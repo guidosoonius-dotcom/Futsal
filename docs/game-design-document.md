@@ -1,6 +1,6 @@
 # Alphia 1: de zaalvoetbalgame
 
-**Game design document, versie 0.1** · 30 december 2026 · Werktitel, nog te kiezen
+**Game design document, versie 0.2** · 30 december 2026 · Werktitel, nog te kiezen
 
 Hoe je dit leest:
 
@@ -322,7 +322,7 @@ Dit komt uit zoekresultaten van bronnen die we niet allemaal zelf konden openen.
 | Beperking | Gevolg voor het ontwerp |
 |---|---|
 | Een website kan op de iPhone niet schermvullend worden gezet [2] | We vragen spelers de game op het beginscherm te zetten. Dan verdwijnt de adresbalk |
-| Liggend beeld afdwingen werkt niet betrouwbaar [3] | Houd je de telefoon staand, dan pauzeert de game met een plaatje *draai je telefoon* |
+| Liggend beeld afdwingen werkt niet betrouwbaar [3] | Houd je de telefoon staand of staat het draaislot aan, dan tekent de game zichzelf een kwartslag gedraaid. Kantelen is genoeg |
 | Trillen wordt niet ondersteund [4] | Impact komt uit geluid, een korte cameraschok en vertraging bij een doelpunt |
 | Safari kan opgeslagen gegevens wissen na 7 dagen zonder gebruik; een game op het beginscherm heeft een eigen teller [5] | Voortgang is te bewaren met een code die je kunt kopiëren |
 | Safari en het beginscherm delen geen voortgang | We vragen om installatie vóór de eerste wedstrijd, niet erna |
@@ -371,6 +371,22 @@ Elke fase eindigt met iets speelbaars en een ja/nee-vraag. Bij *nee* gaan we nie
 | **1. Eén echte wedstrijd** | De acht spelers, zaal, speciale acties, juichen, wissels, geluid. Tegenstander: ARC 2 | Teamgenoten herkennen elkaar zonder naambordje |
 | **2. De competitie** | Alle elf tegenstanders, stand, speelrondes, groei, opslaan. **Dit is de eerste versie voor het hele team** | Minstens vier teamgenoten spelen een tweede seizoenshelft uit |
 | **3. Daarna** | Zie hieronder | |
+
+### Stand van fase 0
+
+De eerste speelbare versie staat er. Wat erin zit: lopen, sprinten en energie, pass en diepe pass, geladen schot, wisselen, tackelen en druk zetten, keepers, intrap, hoekschop, doelworp, twee helften, drie tegenstanders (ASW 8, RKDEO 4 en ARC 2) en een keuze uit de zeven veldspelers. Eenvoudig geluid en blokpoppetjes die op het team lijken zijn alvast meegenomen.
+
+Bewust nog niet: overtredingen en strafschoppen, wissels, speciale acties, juichmomenten per speler, groei en de competitie.
+
+Balansmeting, 40 wedstrijden per tegenstander. De *robot* is een matige speler die vijf keer per seconde beslist en alleen de joystick en knoppen gebruikt. Zelf meten: `npm run balans`.
+
+| Robot tegen | Winst | Doelpunten samen | Schoten samen | Keeper stopt |
+|---|---|---|---|---|
+| ASW 8 | 78% | 5,0 | 21 | 61% |
+| RKDEO 4 | 28% | 4,5 | 16 | 60% |
+| ARC 2 | 18% | 4,3 | 14 | 59% |
+
+De doelpunten vallen binnen de streefwaarden van hoofdstuk 3; tegen ASW 8 vallen er nog iets te veel schoten. Of het leuk speelt kan een robot niet zeggen: dat is de test op de iPhone.
 
 **Ideeën voor daarna**, nog zonder volgorde:
 

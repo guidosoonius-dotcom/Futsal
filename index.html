@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Alphia 1 zaalvoetbal</title>
+<meta name="claude:search" content="Een zaalvoetbalgame (futsal) voor de iPhone, eerste speelbare versie met blokpoppetjes in 3D. Je kiest vier veldspelers van Alphia 1 en een tegenstander en speelt een wedstrijd van twee keer anderhalve minuut, met een joystick links en twee knoppen rechts. Lijkt op een kleine arcade-voetbalgame.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alphia 1">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2b211e">
+</head>
+<body>
+<main id="stage">
+  <canvas id="canvas" aria-label="Zaalvoetbalveld"></canvas>
+
+  <section id="menu">
+    <div class="paneel">
+      <h1>Alphia 1</h1>
+      <p id="uitleg-vier">Tik op een naam om je vier veldspelers te kiezen.</p>
+      <div id="tegenstanders" role="radiogroup" aria-label="Tegenstander"></div>
+      <div class="start"><button id="speel" class="groot" type="button">Speel</button><p id="telling"></p></div>
+    </div>
+    <div id="namen"></div>
+  </section>
+
+  <section id="spel" hidden>
+    <div id="vlak">
+      <div id="basis"><div id="pook"></div></div>
+      <div id="knop-a" class="knop"><span></span></div>
+      <div id="knop-b" class="knop"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" pathLength="100"/></svg><span></span></div>
+    </div>
+    <div id="bord" role="status">
+      <b id="ons"></b><i id="stand"></i><b id="hun"></b><time id="klok"></time>
+    </div>
+    <button id="pauze" type="button" aria-label="Pauze"><i></i><i></i></button>
+    <div id="mijn"><span></span><i><u></u></i></div>
+    <div id="pijlen"></div>
+    <p id="tip"></p>
+    <div id="roep"><strong></strong><span></span></div>
+  </section>
+
+  <section id="kaart" hidden>
+    <div class="blad">
+      <h2></h2>
+      <p id="uitslag"></p>
+      <div id="cijfers"></div>
+      <p id="makers"></p>
+      <div class="rij">
+        <button id="verder" class="groot" type="button"></button>
+        <button id="terug" type="button">Naar het menu</button>
+        <button id="geluid" type="button"></button>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
